@@ -6,6 +6,9 @@ import EditarClienteForm from "./EditarClienteForm";
 import CambiarServicioForm from "./CambiarServicioForm";
 import NuevoServicioForm from "./NuevoServicioForm";
 import FichaCliente from "./FichaCliente";
+import BotonPagar from "./BotonPagar";
+import BotonCobranza from "./BotonesCobranza";
+import CambioModalidad from "./CambioModalidad";
 import MapaClientes from "@/app/ubigeo/mapa/MapaClientes";
 import Shell from "@/app/components/Shell";
 import Link from "next/link";
@@ -14,7 +17,7 @@ import {
   TIPO_INSTALACION_LABELS,
 } from "@/app/lib/constantes";
 import { planesDisponibles } from "@/app/lib/planes";
-import { diasDelMes } from "@/app/lib/facturacion";
+import { diasDelMes, periodoTexto } from "@/app/lib/facturacion";
 
 const estadoPagoBadge: Record<string, string> = {
   PENDIENTE: "bg-amber-500/15 text-amber-400 border-amber-500/30",
@@ -101,6 +104,13 @@ export default async function ClienteDetallePage({
   const planes = puedeSolicitarPlanes
     ? await planesDisponibles(session.user.idUsuario, session.user.rol)
     : [];
+  const planesCambio = puedeCompletarInstalacion
+    ? await planesDisponibles(session.user.idUsuario, session.user.rol)
+    : [];
+  const lima = new Date(
+    new Date().toLocaleString("en-US", { timeZone: "America/Lima" }),
+  );
+  const periodoActual = periodoTexto(lima.getFullYear(), lima.getMonth());
 
   // Día de vencimiento como NÚMERO (si no es fijo, el penúltimo día del mes correspondiente)
   const hoy = new Date();
@@ -207,6 +217,17 @@ export default async function ClienteDetallePage({
     </div>
   );
 
+  const prorrogas = await prisma.solicitud.findMany({
+    where: { idCliente, tipo: "PRORROGA_PAGO", estado: "PENDIENTE" },
+    include: { solicitante: { select: { rol: true } } },
+  });
+  const tieneDeudaPrepago = cliente.servicios.some(
+    (s) =>
+      s.activo &&
+      s.modalidad === "PREPAGO" &&
+      s.pagos.some((p) => p.estado !== "PAGADO"),
+  );
+
   // =========== PESTAÑA 2: planes y agregar plan ===========
   const pestañaPlanes = (
     <div className="space-y-6">
@@ -223,7 +244,24 @@ export default async function ClienteDetallePage({
         >
           <h2 className="text-sm font-mono uppercase tracking-wider text-amber-500">
             Plan {i + 1}: {s.planNombre ?? "—"} — {dinero(s.precioMensual)}/mes
+            · {s.activo ? s.modalidad : "DADO DE BAJA"}
           </h2>
+          {s.activo &&
+            s.modalidad === "PREPAGO" &&
+            puedeCompletarInstalacion && (
+              <BotonCobranza tipo="prepago" id={s.idServicio} />
+            )}
+          {s.activo &&
+            puedeCompletarInstalacion &&
+            !s.pagos.some(
+              (p) => p.periodo === periodoActual && p.estado === "PAGADO",
+            ) && (
+              <CambioModalidad
+                idServicio={s.idServicio}
+                modalidad={s.modalidad}
+                planes={planesCambio}
+              />
+            )}
 
           <div className="mt-3 grid gap-x-8 gap-y-1 text-sm text-slate-400 sm:grid-cols-2">
             <p>Día de cobro: {s.diaCobro}</p>
@@ -279,6 +317,7 @@ export default async function ClienteDetallePage({
                     <th className="px-3 py-2.5">Total</th>
                     <th className="px-3 py-2.5">Pagado el</th>
                     <th className="px-3 py-2.5">Estado</th>
+                    <th className="px-3 py-2.5">Boleta</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -316,6 +355,46 @@ export default async function ClienteDetallePage({
                           {p.estado}
                         </span>
                       </td>
+                      <td className="px-3 py-2.5">
+                        {p.estado === "PAGADO" ? (
+                          <Link
+                            href={`/boletas/${p.idPago}`}
+                            className="text-amber-500 hover:text-amber-400"
+                          >
+                            Ver
+                          </Link>
+                        ) : (
+                          puedeCompletarInstalacion && (
+                            <BotonPagar idPago={p.idPago} />
+                          )
+                        )}
+                        {puedeSolicitarEdicion &&
+                          p.estado === "PENDIENTE" &&
+                          !p.prorrogado &&
+                          p.fechaVencimiento > hoy && (
+                            <BotonCobranza tipo="pedir" id={p.idPago} />
+                          )}
+                        {prorrogas
+                          .filter(
+                            (x) =>
+                              (x.datosPropuestos as { idPago: number })
+                                .idPago === p.idPago &&
+                              puedeCompletarInstalacion &&
+                              (esJefe || x.solicitante.rol !== "ADMINISTRADOR"),
+                          )
+                          .map((x) => (
+                            <div key={x.idSolicitud}>
+                              <BotonCobranza
+                                tipo="aprobar"
+                                id={x.idSolicitud}
+                              />
+                              <BotonCobranza
+                                tipo="rechazar"
+                                id={x.idSolicitud}
+                              />
+                            </div>
+                          ))}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -339,7 +418,11 @@ export default async function ClienteDetallePage({
         </section>
       ))}
 
-      {puedeSolicitarPlanes ? (
+      {tieneDeudaPrepago ? (
+        <p className="text-sm text-red-400">
+          Tiene deuda pendiente: debe pagarla antes de pedir un plan postpago.
+        </p>
+      ) : puedeSolicitarPlanes ? (
         <NuevoServicioForm idCliente={cliente.idCliente} planes={planes} />
       ) : (
         puedeSolicitarEdicion && (

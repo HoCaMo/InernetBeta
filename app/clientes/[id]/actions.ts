@@ -3,6 +3,7 @@
 import { prisma } from "@/app/lib/db";
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
+import { emitirBoleta } from "@/app/lib/sunat";
 
 // ---------------------------------------------------------
 // ACTIVACIÓN: solo jefe/administrador, define si el cliente está activo.
@@ -39,4 +40,48 @@ export async function completarInstalacion(
   }
 
   revalidatePath(`/clientes/${idCliente}`);
+}
+
+// Marca un recibo como pagado y genera su boleta (IGV incluido en el precio).
+export async function marcarPagado(idPago: number) {
+  const session = await auth();
+  const rol = session?.user.rol;
+  if (!session || (rol !== "JEFE" && rol !== "ADMINISTRADOR")) {
+    return { ok: false, error: "No autorizado" };
+  }
+
+  const pago = await prisma.pago.findUnique({
+    where: { idPago },
+    include: { cliente: { include: { asignadoA: true } } },
+  });
+  if (!pago) return { ok: false, error: "Recibo no encontrado" };
+  if (rol === "ADMINISTRADOR" && pago.cliente.asignadoA?.idSupervisor !== session.user.idUsuario) {
+    return { ok: false, error: "El cliente no es de tu equipo" };
+  }
+
+  const total = Number(pago.montoFinal);
+  const base = Math.round((total / 1.18) * 100) / 100;
+  const igv = Math.round((total - base) * 100) / 100;
+
+  let idBoleta = 0;
+  try {
+    await prisma.$transaction(async (tx) => {
+      const r = await tx.pago.updateMany({
+        where: { idPago, estado: { not: "PAGADO" } },
+        data: { estado: "PAGADO", fechaPago: new Date() },
+      });
+      if (r.count === 0) throw new Error("YA_PAGADO");
+      idBoleta = (await tx.boleta.create({ data: { idPago, base, igv, total } })).idBoleta;
+    });
+  } catch (e) {
+    const ya = e instanceof Error && e.message === "YA_PAGADO";
+    return { ok: false, error: ya ? "El recibo ya estaba pagado" : "No se pudo registrar el pago" };
+  }
+
+  revalidatePath(`/clientes/${pago.idCliente}`);
+  const emision = await emitirBoleta(idBoleta);
+  return {
+    ok: true,
+    error: emision.ok ? null : `Pago registrado, pero la boleta falló: ${emision.error}`,
+  };
 }

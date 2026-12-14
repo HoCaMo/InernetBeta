@@ -263,12 +263,33 @@ model Pago {
   idServicio  Int?      @map("id_servicio")
   servicio    Servicio? @relation(fields: [idServicio], references: [idServicio], onDelete: Cascade)
   fechaCobro  DateTime? @map("fecha_cobro") @db.Timestamptz
+  boleta      Boleta?
+  prorrogado  Boolean   @default(false)
 
   @@index([idCliente])
   @@index([estado])
   @@map("pago")
   @@unique([idServicio, periodo], name: "uq_pago_servicio_periodo")
   @@index([idServicio])
+}
+model Boleta {
+  idBoleta     Int      @id @default(autoincrement()) @map("id_boleta") // correlativo
+  serie        String   @default("B001") @db.VarChar(4)
+  idPago       Int      @unique @map("id_pago")
+  pago         Pago     @relation(fields: [idPago], references: [idPago], onDelete: Cascade)
+  base         Decimal  @db.Decimal(8, 2)
+  igv          Decimal  @db.Decimal(8, 2)
+  total        Decimal  @db.Decimal(8, 2)
+  fechaEmision DateTime @default(now()) @map("fecha_emision") @db.Timestamptz
+
+  // SUNAT: PENDIENTE | ENVIANDO | EMITIDA | SIMULADA | ERROR
+  estadoSunat  String   @default("PENDIENTE") @map("estado_sunat") @db.VarChar(12)
+  serieSunat   String?  @map("serie_sunat") @db.VarChar(4)
+  numeroSunat  String?  @map("numero_sunat") @db.VarChar(20)
+  idExterno    String?  @map("id_externo") @db.VarChar(60)
+  errorSunat   String?  @map("error_sunat") @db.VarChar(300)
+
+  @@map("boleta")
 }
 //-
 enum TipoSolicitud {
@@ -282,6 +303,7 @@ enum TipoSolicitud {
   EDICION_TRABAJADOR
   ELIMINACION_TRABAJADOR
   CAMBIO_SUPERVISOR_TRABAJADOR
+  PRORROGA_PAGO
  
   @@map("tipo_solicitud_enum")
 }
@@ -332,7 +354,17 @@ enum TipoInstalacion {
   @@map("tipo_instalacion_enum")
 }
 //-
+enum Modalidad {
+  POSTPAGO
+  PREPAGO
+
+  @@map("modalidad_enum")
+}
+
 model Servicio {
+  modalidad                Modalidad        @default(POSTPAGO)
+  activo                   Boolean          @default(true)
+  fechaBaja                DateTime?        @map("fecha_baja") @db.Timestamptz
   idServicio               Int              @id @default(autoincrement()) @map("id_servicio")
   idCliente                Int              @map("id_cliente")
   cliente                  Cliente          @relation(fields: [idCliente], references: [idCliente], onDelete: Cascade)
