@@ -42,7 +42,7 @@ export default function LoginPage() {
           {/* Encabezado */}
           <div className="mb-8">
             <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-amber-500">
-              Internet Fibra
+              Red Trujillo
             </p>
 
             {/* Elemento distintivo: línea de pulso, como una señal viajando por la fibra */}

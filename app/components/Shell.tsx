@@ -47,7 +47,7 @@ export default function Shell({
           <div className="flex items-center gap-6">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-amber-500">
-                Internet Fibra
+                Red Trujillo
               </p>
               <p className="text-sm text-slate-400">
                 {nombre} · <span className="text-slate-500">{rol}</span>
