@@ -1,6 +1,10 @@
 import { prisma } from "@/app/lib/db";
 import { auth } from "@/auth";
 import { generarPdfBoleta } from "@/app/lib/boletaPdf";
+import { nombreMes } from "@/app/lib/facturacion";
+
+const fecha = (d: Date) =>
+  d.toLocaleDateString("en-GB", { timeZone: "America/Lima" }); // dd/mm/aaaa
 
 export async function GET(
   _req: Request,
@@ -38,23 +42,52 @@ export async function GET(
     ? `${b.serieSunat}-${b.numeroSunat}`
     : `${b.serie}-${String(b.idBoleta).padStart(8, "0")}`;
 
+  const p = b.pago;
+  const [anio, mes] = p.periodo.split("-").map(Number);
+  const mesTexto =
+    mes >= 1 && mes <= 12
+      ? `${nombreMes(mes - 1).replace(/^./, (x) => x.toUpperCase())} ${anio}`
+      : p.periodo;
+
+  const servicio = p.idServicio
+    ? await prisma.servicio.findUnique({
+        where: { idServicio: p.idServicio },
+        select: { planNombre: true },
+      })
+    : null;
+  const deuda = await prisma.pago.aggregate({
+    where: {
+      idCliente: c.idCliente,
+      estado: { not: "PAGADO" },
+      periodo: { lt: p.periodo },
+    },
+    _sum: { montoFinal: true },
+  });
+
   const bytes = await generarPdfBoleta({
     numero,
     estadoSunat: b.estadoSunat,
-    fecha: b.fechaEmision.toLocaleDateString("es-PE", {
-      timeZone: "America/Lima",
-    }),
+    mesTexto,
+    fechaEmision: fecha(p.fechaEmision),
+    fechaVencimiento: fecha(p.fechaVencimiento),
+    fechaPago: p.fechaPago ? fecha(p.fechaPago) : null,
     cliente: `${c.nombre} ${c.apellido ?? ""}`.trim(),
     documento: doc ? `${doc.tipoDocumento} ${doc.numeroDocumento}` : "—",
-    concepto: b.pago.concepto,
-    periodo: b.pago.periodo,
+    direccion: c.direccion ?? "",
+    idCliente: c.idCliente,
+    plan: servicio?.planNombre ?? "de internet",
+    concepto: p.concepto,
+    monto: Number(p.monto),
+    descuento: Number(p.descuento ?? 0),
     base: Number(b.base),
     igv: Number(b.igv),
     total: Number(b.total),
+    deudaAnterior: Number(deuda._sum.montoFinal ?? 0),
     empresa: {
       nombre: process.env.EMPRESA_NOMBRE || "Empresa",
       ruc: process.env.EMPRESA_RUC || "",
       direccion: process.env.EMPRESA_DIRECCION || "",
+      telefono: process.env.EMPRESA_TELEFONO || "",
     },
   });
 

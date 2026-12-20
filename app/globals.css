@@ -1,8 +1,40 @@
 @import "tailwindcss";
 
+/* Paleta Red Trujillo
+   Principal #073B27 · Verde #00A85A · Amarillo #FFC000 · Blanco #FFFFFF
+   Se redefinen las escalas "slate", "amber" y "emerald" de Tailwind para que todas las
+   pantallas existentes tomen la paleta sin editar cada archivo. */
+@theme {
+  /* slate = tonos del verde principal (fondos, paneles, bordes y textos tenues) */
+  --color-slate-50: #f5faf7;
+  --color-slate-100: #eaf4ee;
+  --color-slate-200: #dcebe2;
+  --color-slate-300: #c3ddcf;
+  --color-slate-400: #9cc4b0;
+  --color-slate-500: #6fa58c;
+  --color-slate-600: #2d8562;
+  --color-slate-700: #1d6f50;
+  --color-slate-800: #135a40;
+  --color-slate-900: #0c4a33;
+  --color-slate-950: #073b27;
+
+  /* amber = amarillo de acento (botones y enlaces) */
+  --color-amber-300: #ffe08a;
+  --color-amber-400: #ffd24d;
+  --color-amber-500: #ffc000;
+  --color-amber-600: #d9a300;
+  --color-amber-700: #a67c00;
+
+  /* emerald = verde secundario (éxito) */
+  --color-emerald-300: #66d09c;
+  --color-emerald-400: #33bd7b;
+  --color-emerald-500: #00a85a;
+  --color-emerald-600: #008a4a;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #073b27;
+  --foreground: #ffffff;
 }
 
 @theme inline {
@@ -10,13 +42,6 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {

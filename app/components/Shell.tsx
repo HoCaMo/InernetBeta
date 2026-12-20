@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import NotificationBell from "./NotificationBell";
 import LogoutButton from "./LogoutButton";
 
@@ -45,9 +46,18 @@ export default function Shell({
       <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur-sm">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex items-center gap-6">
+            <Link href="/" className="shrink-0">
+              <Image
+                src="/logo-rt.png"
+                alt="Logo"
+                width={40}
+                height={44}
+                priority
+              />
+            </Link>
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.25em] text-amber-500">
-                Red Trujillo
+                Internet Fibra
               </p>
               <p className="text-sm text-slate-400">
                 {nombre} · <span className="text-slate-500">{rol}</span>

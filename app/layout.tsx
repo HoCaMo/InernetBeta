@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
@@ -16,6 +16,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Red Trujillo",
   description: "Sistema de gestión de clientes de Red Trujillo",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#073B27",
 };
 
 export default function RootLayout({
