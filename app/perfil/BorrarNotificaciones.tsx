@@ -12,57 +12,75 @@ export default function BorrarNotificaciones({
   delMes: number;
   mes: string;
 }) {
+  const [confirmando, setConfirmando] = useState(false);
   const [resultado, setResultado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendiente, iniciar] = useTransition();
 
   function borrar() {
-    if (
-      !confirm(
-        `¿Borrar ${antiguas} notificación(es) de meses anteriores? No se puede deshacer.`,
-      )
-    )
-      return;
     iniciar(async () => {
       const r = await borrarNotificacionesAntiguas();
       setError(r.error);
       setResultado(r.ok ? `Se borraron ${r.borradas} notificación(es).` : null);
+      setConfirmando(false);
     });
   }
 
   return (
-    <div>
-      <p className="text-sm text-slate-300">
-        Se borrarán todas las notificaciones <strong>menos las de {mes}</strong>{" "}
-        (mes presente).
-      </p>
-      <ul className="mt-3 space-y-1 text-sm">
-        <li className="text-slate-200">
-          A borrar:{" "}
-          <span className="font-semibold text-amber-400">{antiguas}</span>
-        </li>
-        <li className="text-slate-200">
-          Se conservan:{" "}
-          <span className="font-semibold text-emerald-400">{delMes}</span>
-        </li>
-      </ul>
-      <button
-        type="button"
-        disabled={pendiente || antiguas === 0}
-        onClick={borrar}
-        className="mt-5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-slate-950 disabled:opacity-40"
-      >
-        {pendiente ? "Borrando…" : "Borrar notificaciones anteriores"}
-      </button>
-      {antiguas === 0 && !resultado && (
-        <p className="mt-2 text-xs text-slate-500">
-          No hay notificaciones de meses anteriores.
-        </p>
+    <div className="mb-4">
+      {!confirmando ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-slate-400">
+            {antiguas > 0
+              ? `Tienes ${antiguas} notificación(es) de meses anteriores.`
+              : "No hay notificaciones de meses anteriores."}
+          </p>
+          <button
+            type="button"
+            disabled={pendiente || antiguas === 0}
+            onClick={() => {
+              setResultado(null);
+              setError(null);
+              setConfirmando(true);
+            }}
+            className="rounded-lg border border-amber-500 px-4 py-1.5 text-sm text-amber-400 transition hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Borrar notificaciones anteriores
+          </button>
+        </div>
+      ) : (
+        <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-4">
+          <p className="text-sm font-medium text-amber-300">
+            Se van a borrar {antiguas} notificación(es).
+          </p>
+          <p className="mt-1 text-sm text-slate-300">
+            Las {delMes} de {mes} (mes presente) se conservan. Esta acción no se
+            puede deshacer.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              disabled={pendiente}
+              onClick={borrar}
+              className="rounded-md bg-amber-500 px-4 py-1.5 text-sm font-medium text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+            >
+              {pendiente ? "Borrando…" : "Sí, borrar"}
+            </button>
+            <button
+              type="button"
+              disabled={pendiente}
+              onClick={() => setConfirmando(false)}
+              className="rounded-md border border-slate-600 px-4 py-1.5 text-sm text-slate-200 hover:bg-slate-800"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
       )}
       {resultado && (
-        <p className="mt-3 text-sm text-emerald-400">{resultado}</p>
+        <p className="mt-2 text-sm text-emerald-400">{resultado}</p>
       )}
-      {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+      {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
     </div>
   );
 }

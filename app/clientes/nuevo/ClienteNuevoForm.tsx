@@ -17,13 +17,15 @@ type Ubigeo = {
 type PlanDisp = { idPlan: number; nombre: string; precioMensual: number };
 
 const inputClass =
-  "w-full rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/30";
-const labelClass =
-  "block font-mono text-[11px] uppercase tracking-wider text-slate-500 mb-1.5";
+  "w-full rounded-md border border-slate-700 bg-slate-950/60 px-3 py-2 text-sm text-white placeholder:text-slate-600 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30";
+const labelClass = "mb-1 block text-sm text-slate-300";
 const sectionClass =
-  "rounded-2xl border border-slate-800 bg-slate-900/60 p-6 space-y-4";
+  "@container overflow-hidden rounded-lg border border-slate-800 bg-slate-900/60";
 const sectionTitle =
-  "text-sm font-mono uppercase tracking-wider text-amber-500";
+  "bg-emerald-500 px-4 py-2 text-sm font-semibold uppercase tracking-wide text-white";
+const sectionBody = "space-y-3 p-4";
+const grid2 = "grid gap-3 @xl:grid-cols-2";
+const grid4 = "grid gap-3 @xl:grid-cols-2 @3xl:grid-cols-4";
 
 export default function ClienteNuevoForm({
   ubigeos,
@@ -140,220 +142,227 @@ export default function ClienteNuevoForm({
         </p>
       )}
 
-      <form ref={formRef} action={handleSubmit} className="space-y-6">
+      <form ref={formRef} action={handleSubmit} className="space-y-5">
         <input type="hidden" name="latitud" value={latitud ?? ""} />
         <input type="hidden" name="longitud" value={longitud ?? ""} />
 
         <section className={sectionClass}>
-          <h2 className={sectionTitle}>Datos del cliente</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClass}>Nombres *</label>
-              <input name="nombre" required className={inputClass} />
+          <h2 className={sectionTitle}>Registro de cliente</h2>
+          <div className={sectionBody}>
+            <div className={grid2}>
+              <div>
+                <label className={labelClass}>Nombres *</label>
+                <input name="nombre" required className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Apellidos *</label>
+                <input name="apellido" required className={inputClass} />
+              </div>
             </div>
-            <div>
-              <label className={labelClass}>Apellidos *</label>
-              <input name="apellido" required className={inputClass} />
-            </div>
-          </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClass}>Tipo de identificación *</label>
-              <select
-                name="tipoDocumento"
-                required
-                value={tipoDocumento}
-                onChange={(e) => {
-                  setTipoDocumento(e.target.value);
-                  setNumeroDocumento("");
-                }}
-                className={inputClass}
-              >
-                <option value="DNI">DNI</option>
-                <option value="PASAPORTE">Pasaporte</option>
-                <option value="CE">Carné de Extranjería</option>
-                <option value="RUC">RUC</option>
-              </select>
+            <div className={grid4}>
+              <div>
+                <label className={labelClass}>Tipo de identificación *</label>
+                <select
+                  name="tipoDocumento"
+                  required
+                  value={tipoDocumento}
+                  onChange={(e) => {
+                    setTipoDocumento(e.target.value);
+                    setNumeroDocumento("");
+                  }}
+                  className={inputClass}
+                >
+                  <option value="DNI">DNI</option>
+                  <option value="PASAPORTE">Pasaporte</option>
+                  <option value="CE">Carné de Extranjería</option>
+                  <option value="RUC">RUC</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Dni. / Cédula / RUC *</label>
+                <input
+                  name="numeroDocumento"
+                  required
+                  value={numeroDocumento}
+                  onChange={(e) => setNumeroDocumento(e.target.value)}
+                  maxLength={longitudEsperada}
+                  className={`${inputClass} ${
+                    documentoTocado
+                      ? documentoValido
+                        ? "border-emerald-600 focus:border-emerald-500"
+                        : "border-red-600 focus:border-red-500"
+                      : ""
+                  }`}
+                />
+                <p
+                  className={`mt-1 text-xs ${!documentoTocado ? "text-slate-500" : documentoValido ? "text-emerald-400" : "text-red-400"}`}
+                >
+                  {longitudActual}/{longitudEsperada} caracteres exactos para{" "}
+                  {tipoDocumento}
+                </p>
+              </div>
+              <div>
+                <label className={labelClass}>Celular / Móvil</label>
+                <input name="telefono" className={inputClass} />
+              </div>
+              <div>
+                <label className={labelClass}>Email</label>
+                <input name="correo" type="email" className={inputClass} />
+              </div>
             </div>
-            <div>
-              <label className={labelClass}>Número *</label>
-              <input
-                name="numeroDocumento"
-                required
-                value={numeroDocumento}
-                onChange={(e) => setNumeroDocumento(e.target.value)}
-                maxLength={longitudEsperada}
-                className={`${inputClass} ${
-                  documentoTocado
-                    ? documentoValido
-                      ? "border-emerald-600 focus:border-emerald-500"
-                      : "border-red-600 focus:border-red-500"
-                    : ""
-                }`}
-              />
-              <p
-                className={`mt-1 text-xs ${!documentoTocado ? "text-slate-500" : documentoValido ? "text-emerald-400" : "text-red-400"}`}
-              >
-                {longitudActual}/{longitudEsperada} caracteres exactos para{" "}
-                {tipoDocumento}
+
+            <div className={grid4}>
+              <div className="@3xl:col-span-2">
+                <label className={labelClass}>
+                  Domicilio de la instalación *
+                </label>
+                <input
+                  name="domicilioInstalacion"
+                  required
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Nacionalidad *</label>
+                <select
+                  name="nacionalidad"
+                  required
+                  defaultValue="PERUANA"
+                  className={inputClass}
+                >
+                  <option value="PERUANA">Peruana</option>
+                  <option value="EXTRANJERA">Extranjera</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Representante legal</label>
+                <input name="representanteLegal" className={inputClass} />
+              </div>
+            </div>
+
+            {ubigeos.length === 0 ? (
+              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+                Aún no hay departamentos/provincias/distritos registrados.
               </p>
-            </div>
-          </div>
+            ) : (
+              <div className="grid gap-3 @xl:grid-cols-3">
+                <div>
+                  <label className={labelClass}>Departamento *</label>
+                  <Combobox
+                    name="departamento"
+                    value={departamento}
+                    options={departamentos}
+                    placeholder="Ej: Lima"
+                    onChange={(v) => {
+                      setDepartamento(v);
+                      setProvincia("");
+                      setDistrito("");
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Provincia *</label>
+                  <Combobox
+                    name="provincia"
+                    value={provincia}
+                    options={provincias}
+                    disabled={!departamento}
+                    placeholder="Ej: Lima"
+                    onChange={(v) => {
+                      setProvincia(v);
+                      setDistrito("");
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Distrito *</label>
+                  <Combobox
+                    name="distrito"
+                    value={distrito}
+                    options={distritos}
+                    disabled={!provincia}
+                    placeholder="Ej: Miraflores"
+                    onChange={setDistrito}
+                  />
+                </div>
+              </div>
+            )}
 
-          <div>
-            <label className={labelClass}>Domicilio de la instalación *</label>
-            <input
-              name="domicilioInstalacion"
-              required
-              className={inputClass}
-            />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClass}>Nacionalidad *</label>
-              <select
-                name="nacionalidad"
-                required
-                defaultValue="PERUANA"
-                className={inputClass}
-              >
-                <option value="PERUANA">Peruana</option>
-                <option value="EXTRANJERA">Extranjera</option>
-              </select>
-            </div>
             <div>
               <label className={labelClass}>
-                Representante legal (si aplica)
+                Coordenadas / ubicación exacta en el mapa *
               </label>
-              <input name="representanteLegal" className={inputClass} />
-            </div>
-          </div>
-
-          {ubigeos.length === 0 ? (
-            <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
-              Aún no hay departamentos/provincias/distritos registrados.
-            </p>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label className={labelClass}>Departamento *</label>
-                <Combobox
-                  name="departamento"
-                  value={departamento}
-                  options={departamentos}
-                  placeholder="Ej: Lima"
-                  onChange={(v) => {
-                    setDepartamento(v);
-                    setProvincia("");
-                    setDistrito("");
-                  }}
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Provincia *</label>
-                <Combobox
-                  name="provincia"
-                  value={provincia}
-                  options={provincias}
-                  disabled={!departamento}
-                  placeholder="Ej: Lima"
-                  onChange={(v) => {
-                    setProvincia(v);
-                    setDistrito("");
-                  }}
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Distrito *</label>
-                <Combobox
-                  name="distrito"
-                  value={distrito}
-                  options={distritos}
-                  disabled={!provincia}
-                  placeholder="Ej: Miraflores"
-                  onChange={setDistrito}
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className={labelClass}>Ubicación exacta en el mapa *</label>
-            <SelectorUbicacionMapa
-              latitud={latitud}
-              longitud={longitud}
-              onSeleccionar={(lat, lng) => {
-                setLatitud(lat);
-                setLongitud(lng);
-              }}
-            />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClass}>N.° Celular / Fijo</label>
-              <input name="telefono" className={inputClass} />
-            </div>
-            <div>
-              <label className={labelClass}>Email</label>
-              <input name="correo" type="email" className={inputClass} />
+              <SelectorUbicacionMapa
+                latitud={latitud}
+                longitud={longitud}
+                onSeleccionar={(lat, lng) => {
+                  setLatitud(lat);
+                  setLongitud(lng);
+                }}
+              />
             </div>
           </div>
         </section>
 
         <section className={sectionClass}>
           <h2 className={sectionTitle}>Datos del servicio</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className={labelClass}>Uso del servicio *</label>
-              <select
-                name="usoServicio"
-                required
-                defaultValue="HOGAR"
-                className={inputClass}
-              >
-                <option value="HOGAR">Uso del hogar</option>
-                <option value="RESIDENCIAL">Uso residencial</option>
-                <option value="COMERCIAL">Uso comercial</option>
-              </select>
+          <div className={sectionBody}>
+            <div className={grid4}>
+              <div>
+                <label className={labelClass}>Uso del servicio *</label>
+                <select
+                  name="usoServicio"
+                  required
+                  defaultValue="HOGAR"
+                  className={inputClass}
+                >
+                  <option value="HOGAR">Uso del hogar</option>
+                  <option value="RESIDENCIAL">Uso residencial</option>
+                  <option value="COMERCIAL">Uso comercial</option>
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Condición del cliente *</label>
+                <select
+                  name="condicionCliente"
+                  required
+                  defaultValue="INTEGRACION"
+                  className={inputClass}
+                >
+                  <option value="INTEGRACION">Integración</option>
+                  <option value="MIGRACION">Migración</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <label className={labelClass}>Condición del cliente *</label>
-              <select
-                name="condicionCliente"
-                required
-                defaultValue="INTEGRACION"
-                className={inputClass}
-              >
-                <option value="INTEGRACION">Integración</option>
-                <option value="MIGRACION">Migración</option>
-              </select>
-            </div>
+            <div className="border-t border-slate-800" />
+            <CamposServicio key={reinicio} planes={planes} />
+            <p className="text-xs text-slate-500">
+              Si el cliente necesita más planes, se agregan desde su ficha una
+              vez aprobado.
+            </p>
           </div>
         </section>
 
-        <section className={sectionClass}>
-          <h2 className={sectionTitle}>Plan de internet e instalación</h2>
-          <CamposServicio key={reinicio} planes={planes} />
-          <p className="text-xs text-slate-500">
-            Si el cliente necesita más planes, se agregan desde su ficha una vez
-            aprobado.
-          </p>
-        </section>
-
-        <button
-          type="submit"
-          disabled={isPending || !documentoValido}
-          className="w-full rounded-lg bg-amber-500 py-3 text-sm font-medium text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isPending
-            ? "Enviando..."
-            : !documentoValido
-              ? "Corrige el número de documento para continuar"
-              : "Generar cliente"}
-        </button>
+        <div className="flex justify-center gap-3 pt-1">
+          <button
+            type="submit"
+            disabled={isPending || !documentoValido}
+            className="rounded-md bg-emerald-500 px-6 py-2 text-sm font-medium text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isPending
+              ? "Guardando..."
+              : !documentoValido
+                ? "Corrige el número de documento"
+                : "Guardar"}
+          </button>
+          <Link
+            href="/trabajador"
+            className="rounded-md bg-red-600 px-6 py-2 text-sm font-medium text-white transition hover:bg-red-500"
+          >
+            Salir
+          </Link>
+        </div>
       </form>
     </div>
   );

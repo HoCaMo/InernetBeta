@@ -33,7 +33,7 @@ export function leerDatosServicio(formData: FormData): DatosServicio {
   }
 
   const hora12 = Number(horaTexto);
-  if (Number.isNaN(hora12) || hora12 < 1 || hora12 > 12)
+  if (!Number.isInteger(hora12) || hora12 < 1 || hora12 > 12)
     throw new Error("Hora de instalación inválida");
   const hora24 =
     periodo === "AM"
@@ -44,8 +44,12 @@ export function leerDatosServicio(formData: FormData): DatosServicio {
         ? 12
         : hora12 + 12;
 
+  const minuto = Number(minutoTexto);
+  if (!Number.isInteger(minuto) || minuto < 0 || minuto > 59)
+    throw new Error("Minutos de instalación inválidos (de 00 a 59)");
+
   const fechaHoraInstalacion = new Date(
-    `${fechaTexto}T${String(hora24).padStart(2, "0")}:${minutoTexto}:00`,
+    `${fechaTexto}T${String(hora24).padStart(2, "0")}:${String(minuto).padStart(2, "0")}:00`,
   );
   if (Number.isNaN(fechaHoraInstalacion.getTime()))
     throw new Error("La fecha y hora de instalación no es válida");

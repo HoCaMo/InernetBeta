@@ -3,7 +3,6 @@ import { prisma } from "@/app/lib/db";
 import { redirect } from "next/navigation";
 import Shell from "@/app/components/Shell";
 import LogoutButton from "@/app/components/LogoutButton";
-import Link from "next/link";
 import CambiarPasswordForm from "./CambiarPasswordForm";
 import BorrarNotificaciones from "./BorrarNotificaciones";
 import { inicioMesActual } from "./notificaciones";
@@ -17,7 +16,6 @@ const ROL: Record<string, string> = {
 const TABS = [
   { id: "password", label: "Contraseña" },
   { id: "notificaciones", label: "Notificaciones" },
-  { id: "borrar", label: "Borrar notificaciones" },
 ];
 
 export default async function PerfilPage({
@@ -135,22 +133,6 @@ export default async function PerfilPage({
         </section>
 
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6 md:col-span-2">
-          <nav className="-mt-2 mb-5 flex flex-wrap gap-1 border-b border-slate-800">
-            {TABS.map((t) => (
-              <Link
-                key={t.id}
-                href={`/perfil?tab=${t.id}`}
-                className={`-mb-px border-b-2 px-4 py-2 text-sm transition ${
-                  tab === t.id
-                    ? "border-amber-500 font-medium text-amber-400"
-                    : "border-transparent text-slate-400 hover:text-white"
-                }`}
-              >
-                {t.label}
-              </Link>
-            ))}
-          </nav>
-
           {tab === "password" && (
             <div>
               <h2 className="text-base font-semibold text-white">
@@ -163,35 +145,35 @@ export default async function PerfilPage({
             </div>
           )}
 
-          {tab === "notificaciones" &&
-            (notificaciones.length === 0 ? (
-              <p className="text-sm text-slate-400">
-                No tienes notificaciones.
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-800">
-                {notificaciones.map((n) => (
-                  <li key={n.idNotificacion} className="flex gap-3 py-3">
-                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-                    <div>
-                      <p className="text-sm text-slate-200">{n.mensaje}</p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        {new Date(n.fecha).toLocaleString("es-PE", {
-                          timeZone: "America/Lima",
-                        })}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ))}
-
-          {tab === "borrar" && (
-            <BorrarNotificaciones
-              antiguas={antiguas}
-              delMes={delMes}
-              mes={mesNombre}
-            />
+          {tab === "notificaciones" && (
+            <div>
+              <BorrarNotificaciones
+                antiguas={antiguas}
+                delMes={delMes}
+                mes={mesNombre}
+              />
+              {notificaciones.length === 0 ? (
+                <p className="text-sm text-slate-400">
+                  No tienes notificaciones.
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-800 border-t border-slate-800">
+                  {notificaciones.map((n) => (
+                    <li key={n.idNotificacion} className="flex gap-3 py-3">
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+                      <div>
+                        <p className="text-sm text-slate-200">{n.mensaje}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {new Date(n.fecha).toLocaleString("es-PE", {
+                            timeZone: "America/Lima",
+                          })}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </section>
       </div>
