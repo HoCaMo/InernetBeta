@@ -4,6 +4,11 @@ import { prisma } from "@/app/lib/db";
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { emitirBoleta } from "@/app/lib/sunat";
+import {
+  codigoContrato,
+  notificarEquipo,
+  sincronizarSuspension,
+} from "@/app/lib/estados";
 
 // ---------------------------------------------------------
 // ACTIVACIÓN: solo jefe/administrador, define si el cliente está activo.
@@ -43,7 +48,7 @@ export async function completarInstalacion(
 }
 
 // Marca un recibo como pagado y genera su boleta (IGV incluido en el precio).
-export async function marcarPagado(idPago: number) {
+export async function marcarPagado(idPago: number, notificar = true) {
   const session = await auth();
   const rol = session?.user.rol;
   if (!session || (rol !== "JEFE" && rol !== "ADMINISTRADOR")) {
@@ -55,7 +60,10 @@ export async function marcarPagado(idPago: number) {
     include: { cliente: { include: { asignadoA: true } } },
   });
   if (!pago) return { ok: false, error: "Recibo no encontrado" };
-  if (rol === "ADMINISTRADOR" && pago.cliente.asignadoA?.idSupervisor !== session.user.idUsuario) {
+  if (
+    rol === "ADMINISTRADOR" &&
+    pago.cliente.asignadoA?.idSupervisor !== session.user.idUsuario
+  ) {
     return { ok: false, error: "El cliente no es de tu equipo" };
   }
 
@@ -71,17 +79,51 @@ export async function marcarPagado(idPago: number) {
         data: { estado: "PAGADO", fechaPago: new Date() },
       });
       if (r.count === 0) throw new Error("YA_PAGADO");
-      idBoleta = (await tx.boleta.create({ data: { idPago, base, igv, total } })).idBoleta;
+      idBoleta = (
+        await tx.boleta.create({ data: { idPago, base, igv, total } })
+      ).idBoleta;
     });
   } catch (e) {
     const ya = e instanceof Error && e.message === "YA_PAGADO";
-    return { ok: false, error: ya ? "El recibo ya estaba pagado" : "No se pudo registrar el pago" };
+    return {
+      ok: false,
+      error: ya ? "El recibo ya estaba pagado" : "No se pudo registrar el pago",
+    };
+  }
+
+  // Sincroniza la suspensión y avisa al equipo quién registró el pago
+  const cambio = pago.idServicio
+    ? await sincronizarSuspension(prisma, pago.idServicio)
+    : null;
+  const quien = `${session.user.name} (${rol})`;
+  const cliente =
+    `${pago.cliente.nombre} ${pago.cliente.apellido ?? ""}`.trim();
+  const reactivado =
+    cambio === "REACTIVADO" && pago.idServicio
+      ? ` El contrato ${codigoContrato(pago.idServicio)} quedó REACTIVADO.`
+      : "";
+  if (notificar) {
+    await notificarEquipo(
+      prisma,
+      pago.idCliente,
+      `${quien} registró el pago de "${pago.concepto}" de "${cliente}" — S/ ${total.toFixed(2)}.${reactivado}`,
+      session.user.idUsuario,
+    );
+  } else if (reactivado) {
+    await notificarEquipo(
+      prisma,
+      pago.idCliente,
+      `${quien} registró un pago de "${cliente}".${reactivado}`,
+      session.user.idUsuario,
+    );
   }
 
   revalidatePath(`/clientes/${pago.idCliente}`);
   const emision = await emitirBoleta(idBoleta);
   return {
     ok: true,
-    error: emision.ok ? null : `Pago registrado, pero la boleta falló: ${emision.error}`,
+    error: emision.ok
+      ? null
+      : `Pago registrado, pero la boleta falló: ${emision.error}`,
   };
 }

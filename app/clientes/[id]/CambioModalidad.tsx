@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import ModalConfirmar from "@/app/components/ModalConfirmar";
 import { cambiarModalidad } from "./cobranza";
 
 type Plan = { idPlan: number; nombre: string; precioMensual: number };
@@ -16,14 +17,10 @@ export default function CambioModalidad({
 }) {
   const [idPlan, setIdPlan] = useState<number | "">("");
   const [error, setError] = useState<string | null>(null);
+  const [abierto, setAbierto] = useState(false);
   const [pendiente, iniciar] = useTransition();
 
   function cambiar() {
-    const aviso =
-      modalidad === "POSTPAGO"
-        ? "¿Pasar este plan a PREPAGO?"
-        : "¿Pasar a POSTPAGO con el plan elegido? El plan prepago actual se dará de baja y el mes impago se cobrará con el precio del plan nuevo.";
-    if (!confirm(aviso)) return;
     iniciar(async () => {
       const r = await cambiarModalidad(
         idServicio,
@@ -31,8 +28,14 @@ export default function CambioModalidad({
         idPlan === "" ? undefined : idPlan,
       );
       setError(r.error);
+      setAbierto(false);
     });
   }
+
+  const aviso =
+    modalidad === "POSTPAGO"
+      ? "¿Pasar este plan a PREPAGO?"
+      : "¿Pasar a POSTPAGO con el plan elegido? El plan prepago actual se dará de baja y el mes impago se cobrará con el precio del plan nuevo.";
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -55,12 +58,24 @@ export default function CambioModalidad({
       <button
         type="button"
         disabled={pendiente || (modalidad === "PREPAGO" && idPlan === "")}
-        onClick={cambiar}
+        onClick={() => {
+          setError(null);
+          setAbierto(true);
+        }}
         className="rounded-lg border border-amber-500 px-3 py-1 text-xs text-amber-400 disabled:opacity-40"
       >
         {modalidad === "POSTPAGO" ? "Pasar a PREPAGO" : "Pasar a POSTPAGO"}
       </button>
       {error && <p className="w-full text-xs text-red-400">{error}</p>}
+      <ModalConfirmar
+        abierto={abierto}
+        titulo="Cambiar modalidad"
+        mensaje={aviso}
+        detalle="Se avisará al resto del equipo."
+        cargando={pendiente}
+        onAceptar={cambiar}
+        onRechazar={() => setAbierto(false)}
+      />
     </div>
   );
 }

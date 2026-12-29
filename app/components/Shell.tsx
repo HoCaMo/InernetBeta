@@ -82,10 +82,11 @@ const COBRANZAS: Grupo = {
   label: "Cobranzas",
   icono: "cobranzas",
   href: "/cobranzas",
-  match: ["/cobranzas", "/boletas"],
+  match: ["/cobranzas", "/boletas", "/finanzas"],
   hijos: [
     { href: "/cobranzas", label: "Pagos" },
     { href: "/boletas", label: "Boletas" },
+    { href: "/finanzas", label: "Finanzas" },
   ],
 };
 const CLIENTES: Grupo = {

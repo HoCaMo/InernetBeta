@@ -10,29 +10,41 @@ import { LOGO_VERDE_BASE64, LOGO_VERDE_RATIO } from "@/app/lib/logoBase64";
 export type DatosBoleta = {
   numero: string;
   estadoSunat: string;
-  mesTexto: string; // "Enero 2027"
+  periodoDesde: string; // dd/mm/aaaa
+  periodoHasta: string;
+  ultimoDiaPago: string; // 30-NOVIEMBRE-2026
   fechaEmision: string;
-  fechaVencimiento: string;
   fechaPago: string | null;
+  codigoServicio: string;
+  tipoDocumento: string;
+  numeroDocumento: string;
   cliente: string;
-  documento: string;
   direccion: string;
-  idCliente: number;
+  tipoServicio: string;
   plan: string;
+  costoPlan: number;
   concepto: string;
-  monto: number; // antes de descuento
+  monto: number; // antes de descuento (incluye IGV)
   descuento: number;
   base: number;
   igv: number;
   total: number;
   deudaAnterior: number;
-  empresa: { nombre: string; ruc: string; direccion: string; telefono: string };
+  historial: { etiqueta: string; monto: number }[]; // hasta 4 periodos, del más antiguo al actual
+  empresa: {
+    nombre: string;
+    ruc: string;
+    direccion: string;
+    telefono: string;
+    metodosPago: string[];
+  };
 };
 
 // Las fuentes estándar del PDF solo admiten Latin-1: lo demás se reemplaza.
 const limpiar = (s: string) =>
   s.replace(/[^\x20-\x7E\u00A0-\u00FF\u2013\u2014]/g, "?");
 const soles = (n: number) => `S/ ${n.toFixed(2)}`;
+const redondear = (n: number) => Math.round(n * 100) / 100;
 
 function envolver(
   t: string,
@@ -68,18 +80,18 @@ export async function generarPdfBoleta(d: DatosBoleta): Promise<Uint8Array> {
   const amarillo = rgb(1, 192 / 255, 0); // #FFC000
   const blanco = rgb(1, 1, 1);
   const tinte = rgb(230 / 255, 243 / 255, 236 / 255);
-  const tinte2 = rgb(190 / 255, 225 / 255, 205 / 255);
-  const borde = rgb(0.8, 0.87, 0.83);
   const gris = rgb(0.4, 0.4, 0.4);
-  const texto0 = rgb(0.1, 0.1, 0.1);
+  const grisClaro = rgb(0.83, 0.83, 0.83);
+  const rojo = rgb(0.85, 0.1, 0.1);
+  const negro = rgb(0.1, 0.1, 0.1);
 
   const texto = (
     t: string,
     x: number,
     y: number,
-    size = 10,
+    size = 9,
     bold = false,
-    color = texto0,
+    color = negro,
   ) =>
     page.drawText(limpiar(t), {
       x,
@@ -94,20 +106,19 @@ export async function generarPdfBoleta(d: DatosBoleta): Promise<Uint8Array> {
     t: string,
     cx: number,
     y: number,
-    size = 10,
+    size = 9,
     bold = false,
-    color = texto0,
+    color = negro,
   ) => texto(t, cx - ancho(t, size, bold) / 2, y, size, bold, color);
   const derecha = (
     t: string,
     xFin: number,
     y: number,
-    size = 10,
+    size = 9,
     bold = false,
-    color = texto0,
+    color = negro,
   ) => texto(t, xFin - ancho(t, size, bold), y, size, bold, color);
 
-  // Rectángulo redondeado (yTop = borde superior)
   const rr = (
     x: number,
     yTop: number,
@@ -130,202 +141,205 @@ export async function generarPdfBoleta(d: DatosBoleta): Promise<Uint8Array> {
     });
   };
 
-  // ---------- Cabecera ----------
-  const lw = 46;
+  // ---------- Logo y nombre ----------
+  const lw = 58;
   const lh = lw * LOGO_VERDE_RATIO;
-  page.drawImage(logo, { x: M, y: 806 - lh, width: lw, height: lh });
-  texto(d.empresa.nombre, M + lw + 10, 782, 13, true, verde);
-  texto(`Boleta ${d.mesTexto}`, M, 730, 24, false, verde2);
-  texto(`N.º de boleta: ${d.numero}`, M, 710, 10, false, verde2);
+  page.drawImage(logo, { x: M, y: 804 - lh, width: lw, height: lh });
+  texto(d.empresa.nombre, M + lw + 12, 770, 24, true, verde);
+  texto("Internet por fibra óptica", M + lw + 12, 752, 11, false, verde2);
 
-  let y = 688;
-  texto(d.cliente, M, y, 11, true);
-  y -= 15;
-  texto(d.documento, M, y, 10);
-  for (const l of envolver(d.direccion || "—", normal, 10, 300).slice(0, 2)) {
-    y -= 15;
-    texto(l, M, y, 10);
-  }
-  y -= 15;
-  texto(`Plan: ${d.plan}`, M, y, 10);
-
-  // ---------- Recuadro de total (derecha) ----------
-  const bx = 365;
-  const bw = 190;
-  rr(bx, 806, bw, 86, 14, { color: verde, border: verde, bw: 0.1 });
-  page.drawRectangle({
-    x: bx,
-    y: 806 - 86,
-    width: bw,
-    height: 20,
-    color: verde,
-  });
-  centro("Total pagado del mes", bx + bw / 2, 784, 11, false, blanco);
-  centro(soles(d.total), bx + bw / 2, 752, 28, true, blanco);
+  // ---------- Recuadro superior derecho ----------
+  const bx = 372;
+  const bw = 183;
+  centro("BOLETA DE VENTA ELECTRÓNICA", bx + bw / 2, 790, 7.5, true, negro);
+  centro(d.numero, bx + bw / 2, 779, 9, true, negro);
+  page.drawRectangle({ x: bx, y: 728, width: bw, height: 46, color: verde });
   centro(
-    `Último día de pago: ${d.fechaVencimiento}`,
+    `TOTAL PAGADO ${d.periodoDesde} AL ${d.periodoHasta}`,
     bx + bw / 2,
-    728,
-    9.5,
+    762,
+    7.5,
     false,
-    amarillo,
+    blanco,
   );
-  page.drawRectangle({
-    x: bx,
-    y: 720 - 22,
-    width: bw,
-    height: 22,
-    color: tinte,
-  });
-  centro(`Cód. de cliente: ${d.idCliente}`, bx + bw / 2, 705, 10, false, verde);
+  centro(soles(d.total), bx + bw / 2, 740, 20, true, blanco);
   centro(
-    `Deuda anterior: ${soles(d.deudaAnterior)}`,
+    `Último día de pago: ${d.ultimoDiaPago}`,
     bx + bw / 2,
-    682,
-    10,
-    false,
-    texto0,
-  );
-  rr(bx, 806, bw, 134, 14, { border: verde, bw: 1.2 });
-
-  // ---------- Tarjetas: ciclo y mensaje ----------
-  const ct = 604;
-  const ch = 92;
-  rr(M, ct, 270, ch, 12, { color: tinte, border: tinte, bw: 0.1 });
-  centro(
-    `Ciclo de facturación - ${d.mesTexto}`,
-    M + 135,
-    ct - 20,
-    10.5,
-    false,
+    715,
+    7.5,
+    true,
     verde,
   );
-  const puntos = [
-    { x: M + 55, fecha: d.fechaEmision, l1: "Fecha de", l2: "emisión" },
-    { x: M + 135, fecha: d.fechaVencimiento, l1: "Último día", l2: "de pago" },
-    ...(d.fechaPago
-      ? [{ x: M + 215, fecha: d.fechaPago, l1: "Fecha de", l2: "pago" }]
-      : []),
-  ];
-  page.drawRectangle({
-    x: M + 20,
-    y: ct - 56,
-    width: 230,
-    height: 6,
-    color: tinte2,
-  });
-  for (const p of puntos) {
-    centro(p.fecha, p.x, ct - 42, 8.5, false, texto0);
-    page.drawCircle({ x: p.x, y: ct - 53, size: 5, color: verde2 });
-    centro(p.l1, p.x, ct - 70, 9, false, texto0);
-    centro(p.l2, p.x, ct - 81, 9, false, texto0);
-  }
+  rr(bx, 806, bw, 98, 8, { border: verde, bw: 1.3 });
 
-  rr(320, ct, 235, ch, 12, { color: tinte, border: tinte, bw: 0.1 });
-  centro("Gracias por tu pago", 437.5, ct - 22, 11, true, verde);
-  let ym = ct - 40;
-  const mensaje = [
-    "Tu pago fue registrado.",
-    "Paga a tiempo tu recibo y mantente siempre conectado.",
-    ...(d.empresa.telefono
-      ? [`Atención al cliente: ${d.empresa.telefono}`]
-      : []),
-  ];
-  for (const m of mensaje) {
-    for (const l of envolver(m, normal, 9.5, 205)) {
-      centro(l, 437.5, ym, 9.5, false, texto0);
-      ym -= 12;
-    }
-  }
+  // ---------- Historial de facturación ----------
+  rr(bx, 696, bw, 118, 8, { border: verde, bw: 1.3 });
+  centro("Historial de Facturación", bx + bw / 2, 681, 9, true, verde);
+  const hist = d.historial.slice(-4);
+  const maxH = Math.max(1, ...hist.map((h) => h.monto));
+  const base = 600;
+  const slot = (bw - 20) / 4;
+  hist.forEach((h, i) => {
+    const cx = bx + 10 + slot * i + slot / 2;
+    const alto = Math.max(3, (h.monto / maxH) * 56);
+    page.drawRectangle({
+      x: cx - 7,
+      y: base,
+      width: 14,
+      height: alto,
+      color: i === hist.length - 1 ? verde2 : verde,
+    });
+    centro(`s/${h.monto.toFixed(2)}`, cx, base + alto + 4, 6.5, false, negro);
+    centro(h.etiqueta, cx, base - 11, 7.5, true, negro);
+  });
+
+  // ---------- Cliente y servicio ----------
+  let y = 722;
+  const fila = (etiqueta: string, valor: string, maxLineas = 1) => {
+    texto(etiqueta, M, y, 8, true);
+    const ls = envolver(valor || "—", normal, 8, 200).slice(0, maxLineas);
+    ls.forEach((l, i) =>
+      texto(`${i === 0 ? ": " : "  "}${l}`, 142, y - i * 11, 8),
+    );
+    y -= 12.5 + (ls.length - 1) * 11;
+  };
+  texto("CLIENTE", M, y, 9, true, verde2);
+  y -= 15;
+  fila("Código de Servicio", d.codigoServicio);
+  fila(d.tipoDocumento || "Documento", d.numeroDocumento);
+  fila("Nombre / Razón Social", d.cliente, 2);
+  fila("Dirección", d.direccion, 2);
+  y -= 8;
+  texto("SERVICIO CONTRATADO", M, y, 9, true, verde2);
+  y -= 15;
+  fila("Tipo de Servicio", d.tipoServicio);
+  fila("Descripción del Plan", d.plan, 2);
+  fila("Costo del plan + IGV", soles(d.costoPlan));
+  fila("Fecha de emisión", d.fechaEmision);
+  if (d.fechaPago) fila("Fecha de pago", d.fechaPago);
 
   // ---------- Resumen ----------
+  rr(M, 560, R - M, 22, 11, { color: verde, border: verde, bw: 0.1 });
+  texto(`Resumen de la boleta ${d.numero}`, M + 14, 545, 10, false, blanco);
+
   page.drawRectangle({
     x: M,
-    y: 474 - 22,
+    y: 502,
+    width: R - M,
+    height: 26,
+    color: grisClaro,
+  });
+  texto("Descripción", M + 12, 511, 8.5, true);
+  derecha("Valor Venta", 400, 511, 8.5, true);
+  derecha("IGV", 470, 511, 8.5, true);
+  derecha("Importe S/", R - 10, 511, 8.5, true);
+
+  const valor = (n: number) => redondear(n / 1.18);
+  let yf = 502;
+  const lineasConcepto = envolver(d.concepto, normal, 9, 290).slice(0, 2);
+  yf -= 16;
+  lineasConcepto.forEach((l, i) => texto(l, M + 12, yf - i * 11, 9));
+  const v1 = valor(d.monto);
+  derecha(v1.toFixed(2), 400, yf, 9);
+  derecha(redondear(d.monto - v1).toFixed(2), 470, yf, 9);
+  derecha(d.monto.toFixed(2), R - 10, yf, 9);
+  yf -= 11 * lineasConcepto.length + 8;
+
+  const v2 = valor(d.descuento);
+  texto("DESCUENTO / FIDELIZACIÓN", M + 12, yf, 9, false, rojo);
+  derecha(`-${v2.toFixed(2)}`, 400, yf, 9, false, rojo);
+  derecha(
+    `-${redondear(d.descuento - v2).toFixed(2)}`,
+    470,
+    yf,
+    9,
+    false,
+    rojo,
+  );
+  derecha(`-${d.descuento.toFixed(2)}`, R - 10, yf, 9, false, rojo);
+  yf -= 12;
+
+  page.drawRectangle({
+    x: M,
+    y: yf - 22,
     width: R - M,
     height: 22,
-    borderColor: verde2,
-    borderWidth: 0.8,
-    borderDashArray: [3, 3],
+    color: verde,
   });
-  centro(
-    `Resumen de Boleta - N.º ${d.numero}`,
-    (M + R) / 2,
-    463,
-    11,
-    false,
-    texto0,
-  );
+  derecha("TOTAL FACTURACIÓN", 330, yf - 15, 9, true, blanco);
+  derecha(d.base.toFixed(2), 400, yf - 15, 9, true, blanco);
+  derecha(d.igv.toFixed(2), 470, yf - 15, 9, true, blanco);
+  derecha(d.total.toFixed(2), R - 10, yf - 15, 10, true, amarillo);
+  yf -= 38;
 
-  // Fila del plan
-  const pt = 444;
-  rr(M, pt, R - M, 48, 4, { color: blanco, border: borde, bw: 0.8 });
-  page.drawCircle({ x: M + 16, y: pt - 16, size: 6, color: amarillo });
-  texto(`Plan ${d.plan}`, M + 30, pt - 20, 11, false, texto0);
-  derecha(soles(d.monto), R - 12, pt - 20, 11, true);
-  for (const [i, l] of envolver(d.concepto, normal, 8.5, 380)
-    .slice(0, 2)
-    .entries()) {
-    texto(l, M + 30, pt - 33 - i * 10, 8.5, false, gris);
+  if (d.deudaAnterior > 0) {
+    texto(
+      `Deuda anterior pendiente: ${soles(d.deudaAnterior)}`,
+      M,
+      yf,
+      8.5,
+      true,
+      rojo,
+    );
+    yf -= 14;
   }
+  texto("Los precios incluyen IGV (18%).", M, yf, 8, false, gris);
 
-  // Subtotal / IGV / Total afecto
-  texto("Los precios incluyen IGV (18%).", M, 378, 8.5, false, gris);
-  const pill = (
-    yTop: number,
-    etiqueta: string,
-    valor: string,
-    solido = false,
-  ) => {
-    rr(330, yTop, 225, 24, 12, {
-      color: solido ? verde2 : tinte,
-      border: solido ? verde2 : tinte,
-      bw: 0.1,
-    });
-    derecha(etiqueta, 450, yTop - 16, 10.5, solido, solido ? blanco : texto0);
-    derecha(valor, R - 14, yTop - 16, 10.5, solido, solido ? blanco : texto0);
-  };
-  pill(396, "Subtotal", soles(d.base));
-  pill(364, "IGV (18%)", soles(d.igv));
-  pill(332, "Total afecto", soles(d.total), true);
-
-  // Descuento y deuda
-  const fila = (yTop: number, etiqueta: string, valor: string) => {
-    rr(M, yTop, R - M, 28, 4, { color: blanco, border: borde, bw: 0.8 });
-    texto(etiqueta, M + 14, yTop - 18, 10, false, texto0);
-    derecha(valor, R - 12, yTop - 18, 11, false, texto0);
-  };
-  fila(292, "Descuento aplicado (ya incluido en el total)", soles(d.descuento));
-  fila(256, "Deuda anterior", soles(d.deudaAnterior));
-
-  // Total pagado
-  rr(300, 208, 255, 34, 8, { color: verde, border: verde, bw: 0.1 });
-  texto("Total pagado", 316, 186, 13, false, blanco);
-  derecha(soles(d.total), R - 16, 186, 15, true, amarillo);
-
-  // ---------- Pie ----------
+  // ---------- Aviso del estado ----------
   const aviso =
     d.estadoSunat === "EMITIDA"
       ? "Boleta de venta electrónica emitida a SUNAT"
       : d.estadoSunat === "SIMULADA"
         ? "SIMULADA: prueba sin validez ante SUNAT"
         : "Aún no emitida a SUNAT: documento interno sin validez tributaria";
-  texto(aviso, M, 110, 9, true, gris);
-  page.drawLine({
-    start: { x: M, y: 66 },
-    end: { x: R, y: 66 },
-    thickness: 0.5,
-    color: borde,
+  texto(aviso, M, 184, 8.5, true, gris);
+
+  // ---------- Banner de pago ----------
+  rr(M, 172, R - M, 84, 10, { color: verde, border: verde, bw: 0.1 });
+  texto("PAGA A TIEMPO", M + 20, 135, 17, true, amarillo);
+  texto("Y SIGUE CONECTADO", M + 20, 114, 17, true, blanco);
+  texto("Gracias por tu pago", M + 20, 96, 9, false, tinte);
+  rr(320, 162, 225, 64, 8, { color: blanco, border: blanco, bw: 0.1 });
+  page.drawRectangle({
+    x: 320,
+    y: 162 - 64 + 46,
+    width: 225,
+    height: 18,
+    color: verde2,
   });
+  centro("MÉTODOS DE PAGO", 432.5, 162 - 64 + 51, 8.5, true, blanco);
+  const metodos = d.empresa.metodosPago.length
+    ? d.empresa.metodosPago.slice(0, 3)
+    : [
+        d.empresa.telefono
+          ? `Consulta los medios de pago: ${d.empresa.telefono}`
+          : "Consulta los medios de pago con tu asesor",
+      ];
+  metodos.forEach((m, i) =>
+    centro(m, 432.5, 162 - 64 + 33 - i * 11, 8, false, negro),
+  );
+
+  // ---------- Pie ----------
+  rr(M, 80, R - M, 22, 11, { color: verde2, border: verde2, bw: 0.1 });
+  centro(
+    d.empresa.telefono
+      ? `Canales de Atención al cliente: ${d.empresa.telefono}`
+      : "Gracias por confiar en nosotros",
+    (M + R) / 2,
+    66,
+    9.5,
+    true,
+    blanco,
+  );
   const pie = [
     d.empresa.nombre,
-    d.empresa.ruc && `RUC ${d.empresa.ruc}`,
+    d.empresa.ruc && d.empresa.ruc,
     d.empresa.direccion,
   ]
     .filter(Boolean)
-    .join("  |  ");
-  texto(pie, M, 52, 7.5, false, gris);
-  derecha("Página 1/1", R, 52, 7.5, false, gris);
+    .join(" - ");
+  centro(pie, (M + R) / 2, 44, 7.5, false, gris);
 
   // Marca de agua si no es una boleta emitida a SUNAT
   if (d.estadoSunat !== "EMITIDA") {

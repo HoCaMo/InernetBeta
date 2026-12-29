@@ -188,6 +188,7 @@ model Usuario {
   @@map("usuario")
   planesCreados    Plan[]              @relation("PlanCreadoPor")
   planesPermitidos PlanAdministrador[] @relation("PlanesDelAdministrador")
+  serviciosCobrados Servicio[]         @relation("ServicioCobrador")
 
 }
 
@@ -365,6 +366,10 @@ model Servicio {
   modalidad                Modalidad        @default(POSTPAGO)
   activo                   Boolean          @default(true)
   fechaBaja                DateTime?        @map("fecha_baja") @db.Timestamptz
+  suspendido               Boolean          @default(false)
+  fechaSuspension          DateTime?        @map("fecha_suspension") @db.Timestamptz
+  idCobrador               Int?             @map("id_cobrador")
+  cobrador                 Usuario?         @relation("ServicioCobrador", fields: [idCobrador], references: [idUsuario], onDelete: SetNull)
   idServicio               Int              @id @default(autoincrement()) @map("id_servicio")
   idCliente                Int              @map("id_cliente")
   cliente                  Cliente          @relation(fields: [idCliente], references: [idCliente], onDelete: Cascade)

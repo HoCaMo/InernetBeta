@@ -12,6 +12,11 @@ import {
   periodoTexto,
 } from "@/app/lib/facturacion";
 import { planDisponibleParaUsuario } from "@/app/lib/planes";
+import {
+  codigoContrato,
+  notificarEquipo,
+  sincronizarSuspension,
+} from "@/app/lib/estados";
 
 const fallo = (error: string) => ({ ok: false, error });
 const listo = { ok: true, error: null };
@@ -76,7 +81,7 @@ export async function solicitarProrroga(idPago: number, dias: number) {
     prisma.notificacion.createMany({
       data: destinos.map((id) => ({
         idUsuarioDestino: id,
-        mensaje: `${name} pidió ${dias} día(s) de prórroga para "${a.cliente.nombre}". Resuélvela en su ficha, pestaña Planes.`,
+        mensaje: `${name} (${rol}) pidió ${dias} día(s) de prórroga para "${a.cliente.nombre}". Resuélvela en su ficha, pestaña Planes.`,
       })),
     }),
   ]);
@@ -131,7 +136,7 @@ export async function resolverProrroga(
     await tx.notificacion.create({
       data: {
         idUsuarioDestino: s.idSolicitante,
-        mensaje: `La prórroga de "${a.cliente.nombre}" fue ${decision.toLowerCase()}.`,
+        mensaje: `La prórroga de "${a.cliente.nombre}" fue ${decision === "ACEPTADA" ? "aceptada" : "rechazada"} por ${a.session.user.name} (${a.session.user.rol}).`,
       },
     });
     return true;
@@ -160,6 +165,7 @@ export async function registrarPrepago(idServicio: number) {
 
   const total = Number(s.precioMensual);
   const base = Math.round((total / 1.18) * 100) / 100;
+  let cambio: Awaited<ReturnType<typeof sincronizarSuspension>> = null;
   try {
     const nuevo = await prisma.pago.create({
       include: { boleta: true },
@@ -181,9 +187,16 @@ export async function registrarPrepago(idServicio: number) {
       },
     });
     if (nuevo.boleta) await emitirBoleta(nuevo.boleta.idBoleta);
+    cambio = await sincronizarSuspension(prisma, idServicio);
   } catch {
     return fallo("No se pudo registrar el prepago");
   }
+  await notificarEquipo(
+    prisma,
+    s.idCliente,
+    `${a.session.user.name} (${a.session.user.rol}) registró el pago prepago de ${nombreMes(m.mes)} de "${a.cliente.nombre} ${a.cliente.apellido ?? ""}" (contrato ${codigoContrato(idServicio)}) — S/ ${total.toFixed(2)}.${cambio === "REACTIVADO" ? " El contrato quedó REACTIVADO." : ""}`,
+    a.session.user.idUsuario,
+  );
   revalidatePath(`/clientes/${s.idCliente}`);
   return listo;
 }
@@ -265,8 +278,9 @@ export async function cambiarModalidad(
           where: { idServicio, estado: "PENDIENTE", fechaCobro: { gt: hoy } },
         }),
       ]);
+      const cambioSusp = await sincronizarSuspension(prisma, idServicio);
       await avisar(
-        `${quien} cambió de POSTPAGO a PREPAGO el plan ${s.planNombre ?? ""} de "${a.cliente.nombre} ${a.cliente.apellido ?? ""}".`,
+        `${quien} cambió de POSTPAGO a PREPAGO el plan ${s.planNombre ?? ""} de "${a.cliente.nombre} ${a.cliente.apellido ?? ""}".${cambioSusp === "SUSPENDIDO" ? ` El contrato ${codigoContrato(idServicio)} quedó SUSPENDIDO hasta que pague el mes.` : ""}`,
       );
     } else {
       if (!idPlan) return fallo("Elige el plan nuevo");
@@ -338,5 +352,68 @@ export async function cambiarModalidad(
     );
   }
   revalidatePath(`/clientes/${s.idCliente}`);
+  return listo;
+}
+
+// Asigna (o quita) el cobrador de un contrato. El administrador solo puede elegir gente de su equipo.
+export async function asignarCobrador(
+  idServicio: number,
+  idCobrador: number | null,
+) {
+  const s = await prisma.servicio.findUnique({ where: { idServicio } });
+  const a = s && (await acceso(s.idCliente));
+  if (!s || !a || a.session.user.rol === "TRABAJADOR")
+    return fallo("No autorizado");
+
+  if (idCobrador !== null) {
+    const u = await prisma.usuario.findUnique({
+      where: { idUsuario: idCobrador },
+    });
+    if (!u || !u.activo || u.rol === "JEFE") return fallo("Cobrador no válido");
+    if (
+      a.session.user.rol === "ADMINISTRADOR" &&
+      u.idUsuario !== a.session.user.idUsuario &&
+      u.idSupervisor !== a.session.user.idUsuario
+    ) {
+      return fallo("Solo puedes elegir personas de tu equipo");
+    }
+  }
+  await prisma.servicio.update({ where: { idServicio }, data: { idCobrador } });
+  revalidatePath(`/clientes/${s.idCliente}`);
+  revalidatePath("/cobranzas");
+  return listo;
+}
+
+// Da de baja un contrato: ya no genera recibos ni cuenta como activo. Las deudas pasadas se conservan.
+export async function darDeBaja(idServicio: number) {
+  const s = await prisma.servicio.findUnique({ where: { idServicio } });
+  const a = s && (await acceso(s.idCliente));
+  if (!s || !a || a.session.user.rol === "TRABAJADOR")
+    return fallo("No autorizado");
+  if (!s.activo) return fallo("El contrato ya está dado de baja");
+
+  const hoy = new Date();
+  await prisma.$transaction([
+    prisma.servicio.update({
+      where: { idServicio },
+      data: {
+        activo: false,
+        fechaBaja: hoy,
+        suspendido: false,
+        fechaSuspension: null,
+      },
+    }),
+    prisma.pago.deleteMany({
+      where: { idServicio, estado: "PENDIENTE", fechaCobro: { gt: hoy } },
+    }),
+  ]);
+  await notificarEquipo(
+    prisma,
+    s.idCliente,
+    `${a.session.user.name} (${a.session.user.rol}) dio de baja el contrato ${codigoContrato(idServicio)} de "${a.cliente.nombre} ${a.cliente.apellido ?? ""}".`,
+    a.session.user.idUsuario,
+  );
+  revalidatePath(`/clientes/${s.idCliente}`);
+  revalidatePath("/cobranzas");
   return listo;
 }

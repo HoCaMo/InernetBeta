@@ -9,6 +9,8 @@ import FichaCliente from "./FichaCliente";
 import BotonPagar from "./BotonPagar";
 import BotonCobranza from "./BotonesCobranza";
 import CambioModalidad from "./CambioModalidad";
+import ControlesContrato from "./ControlesContrato";
+import { codigoContrato, colorEstado, estadoDe } from "@/app/lib/estados";
 import MapaClientes from "@/app/ubigeo/mapa/MapaClientes";
 import Shell from "@/app/components/Shell";
 import Link from "next/link";
@@ -106,6 +108,24 @@ export default async function ClienteDetallePage({
     : [];
   const planesCambio = puedeCompletarInstalacion
     ? await planesDisponibles(session.user.idUsuario, session.user.rol)
+    : [];
+  const cobradores = puedeCompletarInstalacion
+    ? await prisma.usuario.findMany({
+        where: {
+          activo: true,
+          rol: { not: "JEFE" },
+          ...(session.user.rol === "ADMINISTRADOR"
+            ? {
+                OR: [
+                  { idUsuario: session.user.idUsuario },
+                  { idSupervisor: session.user.idUsuario },
+                ],
+              }
+            : {}),
+        },
+        select: { idUsuario: true, nombre: true },
+        orderBy: { nombre: "asc" },
+      })
     : [];
   const lima = new Date(
     new Date().toLocaleString("en-US", { timeZone: "America/Lima" }),
@@ -244,8 +264,31 @@ export default async function ClienteDetallePage({
         >
           <h2 className="text-sm font-mono uppercase tracking-wider text-amber-500">
             Plan {i + 1}: {s.planNombre ?? "—"} — {dinero(s.precioMensual)}/mes
-            · {s.activo ? s.modalidad : "DADO DE BAJA"}
+            · {s.modalidad}
           </h2>
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+            <span className="font-mono text-slate-200">
+              {codigoContrato(s.idServicio)}
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 ${colorEstado[estadoDe(s)]}`}
+            >
+              {estadoDe(s)}
+            </span>
+            {s.fechaSuspension && s.suspendido && (
+              <span>desde {fecha(s.fechaSuspension)}</span>
+            )}
+            {!s.activo && s.fechaBaja && (
+              <span>desde {fecha(s.fechaBaja)}</span>
+            )}
+          </p>
+          {puedeCompletarInstalacion && s.activo && (
+            <ControlesContrato
+              idServicio={s.idServicio}
+              idCobrador={s.idCobrador}
+              cobradores={cobradores}
+            />
+          )}
           {s.activo &&
             s.modalidad === "PREPAGO" &&
             puedeCompletarInstalacion && (
@@ -365,7 +408,10 @@ export default async function ClienteDetallePage({
                           </Link>
                         ) : (
                           puedeCompletarInstalacion && (
-                            <BotonPagar idPago={p.idPago} />
+                            <BotonPagar
+                              idPago={p.idPago}
+                              actor={`${session.user.name ?? ""} (${session.user.rol})`}
+                            />
                           )
                         )}
                         {puedeSolicitarEdicion &&
