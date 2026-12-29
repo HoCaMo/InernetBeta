@@ -3,6 +3,7 @@
 import { useTransition, useState, useRef, useMemo } from "react";
 import Link from "next/link";
 import { crearClienteConSolicitud } from "@/app/solicitudes/actions";
+import { completarDatosEmpresa } from "./datosEmpresa";
 import { LONGITUD_DOCUMENTO } from "@/app/lib/constantes";
 import Combobox from "@/app/components/Combobox";
 import SelectorUbicacionMapa from "@/app/components/SelectorUbicacionMapa";
@@ -101,12 +102,34 @@ export default function ClienteNuevoForm({
       return;
     }
 
+    const esRuc = tipoDocumento === "RUC";
+    const razonSocial = String(formData.get("razonSocial") ?? "").trim();
+    const direccionFiscal = String(
+      formData.get("direccionFiscal") ?? "",
+    ).trim();
+    if (esRuc && (!razonSocial || !direccionFiscal)) {
+      setError("Para un RUC completa la razón social y la dirección fiscal.");
+      return;
+    }
+
     startTransition(async () => {
       try {
         const resultado = await crearClienteConSolicitud(formData);
         if (!resultado.ok) {
           setError(resultado.error);
           return;
+        }
+        if (esRuc) {
+          const e = await completarDatosEmpresa(
+            numeroDocumento,
+            razonSocial,
+            direccionFiscal,
+          );
+          if (!e.ok) {
+            setError(
+              `El cliente se creó, pero no se guardaron los datos de la empresa: ${e.error}`,
+            );
+          }
         }
         setEnviado(true);
         formRef.current?.reset();
@@ -151,11 +174,19 @@ export default function ClienteNuevoForm({
           <div className={sectionBody}>
             <div className={grid2}>
               <div>
-                <label className={labelClass}>Nombres *</label>
+                <label className={labelClass}>
+                  {tipoDocumento === "RUC"
+                    ? "Nombres del contacto *"
+                    : "Nombres *"}
+                </label>
                 <input name="nombre" required className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Apellidos *</label>
+                <label className={labelClass}>
+                  {tipoDocumento === "RUC"
+                    ? "Apellidos del contacto *"
+                    : "Apellidos *"}
+                </label>
                 <input name="apellido" required className={inputClass} />
               </div>
             </div>
@@ -240,6 +271,29 @@ export default function ClienteNuevoForm({
                 <input name="representanteLegal" className={inputClass} />
               </div>
             </div>
+
+            {tipoDocumento === "RUC" && (
+              <div className={grid2}>
+                <div>
+                  <label className={labelClass}>Razón social *</label>
+                  <input
+                    name="razonSocial"
+                    required
+                    maxLength={150}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Dirección fiscal *</label>
+                  <input
+                    name="direccionFiscal"
+                    required
+                    maxLength={200}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            )}
 
             {ubigeos.length === 0 ? (
               <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">

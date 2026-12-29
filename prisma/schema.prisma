@@ -92,6 +92,8 @@ model Cliente {
 
   nacionalidad                String?             @db.VarChar(50)
   representanteLegal          String?             @map("representante_legal") @db.VarChar(150)
+  razonSocial                 String?             @map("razon_social") @db.VarChar(150)
+  direccionFiscal             String?             @map("direccion_fiscal") @db.VarChar(200)
   usoServicio                 UsoServicio?         @map("uso_servicio")
   condicionCliente            CondicionCliente?    @map("condicion_cliente")
   fechaInicio                 DateTime?            @map("fecha_inicio") @db.Timestamptz

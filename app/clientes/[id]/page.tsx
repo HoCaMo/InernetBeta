@@ -181,6 +181,19 @@ export default async function ClienteDetallePage({
           <p>Correo: {cliente.correo ?? "—"}</p>
           <p>Nacionalidad: {cliente.nacionalidad ?? "—"}</p>
           <p className="sm:col-span-2">Domicilio: {cliente.direccion ?? "—"}</p>
+          {cliente.razonSocial && (
+            <p className="sm:col-span-2">Razón social: {cliente.razonSocial}</p>
+          )}
+          {cliente.direccionFiscal && (
+            <p className="sm:col-span-2">
+              Dirección fiscal: {cliente.direccionFiscal}
+            </p>
+          )}
+          {cliente.representanteLegal && (
+            <p className="sm:col-span-2">
+              Representante legal: {cliente.representanteLegal}
+            </p>
+          )}
           <p className="sm:col-span-2">
             Ubigeo:{" "}
             {cliente.ubigeo

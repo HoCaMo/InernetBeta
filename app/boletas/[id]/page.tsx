@@ -1,11 +1,10 @@
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/app/lib/db";
 import { auth } from "@/auth";
-import Image from "next/image";
+import { asegurarBoleta, cargarBoleta } from "@/app/lib/boletaDatos";
+import BoletaVista from "@/app/components/BoletaVista";
 import Imprimir from "./Imprimir";
 import Reintentar from "./Reintentar";
-
-const soles = (v: unknown) => `S/ ${Number(v).toFixed(2)}`;
 
 export default async function BoletaPage({
   params,
@@ -18,55 +17,24 @@ export default async function BoletaPage({
   const idPago = Number((await params).id);
   if (!Number.isInteger(idPago)) notFound();
 
-  const previo = await prisma.pago.findUnique({
-    where: { idPago },
-    include: { boleta: true },
-  });
-  if (previo?.estado === "PAGADO" && !previo.boleta) {
-    const total = Number(previo.montoFinal);
-    const base = Math.round((total / 1.18) * 100) / 100;
-    await prisma.boleta.upsert({
-      where: { idPago },
-      update: {},
-      create: {
-        idPago,
-        base,
-        igv: Math.round((total - base) * 100) / 100,
-        total,
-      },
-    });
-  }
+  const { rol } = session.user;
+  // Solo jefe y administrador pueden generar la boleta de un recibo pagado que aún no la tiene
+  await asegurarBoleta(idPago, session.user);
 
-  const boleta = await prisma.boleta.findUnique({
-    where: { idPago },
-    include: {
-      pago: {
-        include: {
-          cliente: { include: { documentos: true, asignadoA: true } },
-        },
-      },
-    },
-  });
-  if (!boleta) {
+  const r = await cargarBoleta(idPago, session.user);
+  if (r === "no_encontrado") notFound();
+  if (r === "sin_boleta") {
     return (
-      <p className="p-8">Este recibo no tiene boleta (aún no está pagado).</p>
+      <p className="p-8 text-slate-200">
+        Este recibo no tiene boleta (aún no está pagado
+        {rol === "TRABAJADOR" ? " o todavía no se ha generado" : ""}).
+      </p>
     );
   }
 
-  const { pago } = boleta;
-  const c = pago.cliente;
-  const { rol, idUsuario } = session.user;
-  const permitido =
-    rol === "JEFE" ||
-    (rol === "ADMINISTRADOR" && c.asignadoA?.idSupervisor === idUsuario) ||
-    (rol === "TRABAJADOR" && c.idAsignadoA === idUsuario);
-  if (!permitido) notFound();
-
-  const doc = c.documentos[0];
-
   // Boletas del mismo cliente, para ir una por una
   const hermanas = await prisma.boleta.findMany({
-    where: { pago: { idCliente: c.idCliente } },
+    where: { pago: { idCliente: r.idCliente } },
     orderBy: { fechaEmision: "desc" },
     select: { idPago: true },
   });
@@ -75,70 +43,51 @@ export default async function BoletaPage({
   const antigua =
     pos >= 0 && pos < hermanas.length - 1 ? hermanas[pos + 1].idPago : null;
 
+  const puedeReintentar =
+    rol !== "TRABAJADOR" && ["PENDIENTE", "ERROR"].includes(r.estadoSunat);
+
   return (
-    <div className="min-h-screen bg-white">
-      <main className="mx-auto max-w-xl p-8 text-sm text-black">
-        <Image
-          src="/logo-rt-verde.png"
-          alt="Logo"
-          width={56}
-          height={61}
-          className="mb-3"
-        />
-        <h1 className="text-lg font-bold" style={{ color: "#073B27" }}>
-          BOLETA DE PAGO{" "}
-          {boleta.numeroSunat
-            ? `${boleta.serieSunat}-${boleta.numeroSunat}`
-            : `${boleta.serie}-${String(boleta.idBoleta).padStart(8, "0")}`}
-        </h1>
-        <p className="text-xs">
-          {boleta.estadoSunat === "EMITIDA"
-            ? "Boleta de venta electrónica emitida a SUNAT"
-            : boleta.estadoSunat === "SIMULADA"
-              ? "SIMULADA: prueba sin validez ante SUNAT"
-              : "Aún no emitida a SUNAT: documento interno sin validez tributaria"}
-        </p>
-        {boleta.errorSunat && (
-          <p className="text-xs text-red-600">Error: {boleta.errorSunat}</p>
-        )}
-        {["PENDIENTE", "ERROR"].includes(boleta.estadoSunat) &&
-          rol !== "TRABAJADOR" && <Reintentar idBoleta={boleta.idBoleta} />}
-        <div className="mt-4 space-y-1">
-          <p>
-            Fecha:{" "}
-            {boleta.fechaEmision.toLocaleDateString("es-PE", {
-              timeZone: "America/Lima",
-            })}
-          </p>
-          <p>
-            Cliente: {c.nombre} {c.apellido ?? ""}
-          </p>
-          <p>
-            Documento:{" "}
-            {doc ? `${doc.tipoDocumento} ${doc.numeroDocumento}` : "—"}
-          </p>
-          <p>
-            Concepto: {pago.concepto} ({pago.periodo})
-          </p>
-        </div>
-        <div className="mt-6 border-t pt-3 text-right">
-          <p>Op. gravada: {soles(boleta.base)}</p>
-          <p>IGV (18%): {soles(boleta.igv)}</p>
-          <p className="font-bold">Total: {soles(boleta.total)}</p>
-        </div>
-        <nav className="mt-6 flex flex-wrap gap-4 text-xs text-blue-700 print:hidden">
-          <a href={`/boletas/${idPago}/pdf`} download className="font-semibold">
-            Descargar PDF
+    <div className="min-h-screen bg-slate-200 px-4 py-6 print:bg-white print:p-0">
+      <div className="mx-auto mb-4 flex max-w-[794px] flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-800 print:hidden">
+        <a href="/boletas" className="hover:underline">
+          ← Todas las boletas
+        </a>
+        <a href={`/clientes/${r.idCliente}`} className="hover:underline">
+          Ficha del cliente
+        </a>
+        {antigua && (
+          <a href={`/boletas/${antigua}`} className="hover:underline">
+            ← Anterior
           </a>
-          <a href="/boletas">← Todas las boletas</a>
-          <a href={`/clientes/${c.idCliente}`}>Ficha del cliente</a>
-          {antigua && (
-            <a href={`/boletas/${antigua}`}>← Boleta anterior del cliente</a>
-          )}
-          {nueva && <a href={`/boletas/${nueva}`}>Boleta siguiente →</a>}
-        </nav>
+        )}
+        {nueva && (
+          <a href={`/boletas/${nueva}`} className="hover:underline">
+            Siguiente →
+          </a>
+        )}
+        <span className="flex-1" />
+        <a
+          href={`/boletas/${idPago}/pdf`}
+          download
+          className="rounded-md bg-emerald-600 px-4 py-1.5 font-medium text-white hover:bg-emerald-500"
+        >
+          Descargar PDF
+        </a>
         <Imprimir />
-      </main>
+      </div>
+
+      {r.errorSunat && (
+        <p className="mx-auto mb-3 max-w-[794px] text-sm text-red-700 print:hidden">
+          Error SUNAT: {r.errorSunat}
+        </p>
+      )}
+      {puedeReintentar && (
+        <div className="mx-auto mb-3 max-w-[794px] print:hidden">
+          <Reintentar idBoleta={r.idBoleta} />
+        </div>
+      )}
+
+      <BoletaVista d={r.datos} />
     </div>
   );
 }

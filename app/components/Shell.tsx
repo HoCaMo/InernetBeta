@@ -151,6 +151,12 @@ const NAV_POR_ROL: Record<Rol, Grupo[]> = {
         { href: "/ubigeo/mapa", label: "Mapa" },
       ],
     },
+    {
+      label: "Boletas",
+      icono: "cobranzas",
+      href: "/boletas",
+      match: ["/boletas"],
+    },
     SOLICITUDES,
     PERFIL,
   ],

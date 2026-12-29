@@ -20,6 +20,7 @@ export type DatosBoleta = {
   numeroDocumento: string;
   cliente: string;
   direccion: string;
+  representante: string; // vacío si no aplica
   tipoServicio: string;
   plan: string;
   costoPlan: number;
@@ -210,6 +211,7 @@ export async function generarPdfBoleta(d: DatosBoleta): Promise<Uint8Array> {
   fila(d.tipoDocumento || "Documento", d.numeroDocumento);
   fila("Nombre / Razón Social", d.cliente, 2);
   fila("Dirección", d.direccion, 2);
+  if (d.representante) fila("Representante legal", d.representante, 2);
   y -= 8;
   texto("SERVICIO CONTRATADO", M, y, 9, true, verde2);
   y -= 15;
@@ -220,23 +222,24 @@ export async function generarPdfBoleta(d: DatosBoleta): Promise<Uint8Array> {
   if (d.fechaPago) fila("Fecha de pago", d.fechaPago);
 
   // ---------- Resumen ----------
-  rr(M, 560, R - M, 22, 11, { color: verde, border: verde, bw: 0.1 });
-  texto(`Resumen de la boleta ${d.numero}`, M + 14, 545, 10, false, blanco);
+  const rb = 528;
+  rr(M, rb, R - M, 22, 11, { color: verde, border: verde, bw: 0.1 });
+  texto(`Resumen de la boleta ${d.numero}`, M + 14, rb - 15, 10, false, blanco);
 
   page.drawRectangle({
     x: M,
-    y: 502,
+    y: rb - 58,
     width: R - M,
     height: 26,
     color: grisClaro,
   });
-  texto("Descripción", M + 12, 511, 8.5, true);
-  derecha("Valor Venta", 400, 511, 8.5, true);
-  derecha("IGV", 470, 511, 8.5, true);
-  derecha("Importe S/", R - 10, 511, 8.5, true);
+  texto("Descripción", M + 12, rb - 49, 8.5, true);
+  derecha("Valor Venta", 400, rb - 49, 8.5, true);
+  derecha("IGV", 470, rb - 49, 8.5, true);
+  derecha("Importe S/", R - 10, rb - 49, 8.5, true);
 
   const valor = (n: number) => redondear(n / 1.18);
-  let yf = 502;
+  let yf = rb - 58;
   const lineasConcepto = envolver(d.concepto, normal, 9, 290).slice(0, 2);
   yf -= 16;
   lineasConcepto.forEach((l, i) => texto(l, M + 12, yf - i * 11, 9));
